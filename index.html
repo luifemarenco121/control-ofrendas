@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ofrendas">
 <title>Control de Ofrendas</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
@@ -14,7 +16,7 @@ tailwind.config = { theme: { extend: { colors: {
   ambar:{DEFAULT:'#c58a1a', claro:'#fbf1dc'}
 }}}};
 </script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
 <style>
   body { font-size: 18px; }
   input, select { font-size: 20px !important; }
@@ -34,22 +36,40 @@ tailwind.config = { theme: { extend: { colors: {
   }
 </style>
 </head>
-<body class="bg-crema text-slate-900">
+<body class="bg-crema text-slate-900 min-h-screen">
+
+<!-- PANTALLA DE INICIO DE SESIÓN -->
+<div id="pantallaLogin" class="min-h-screen flex items-center justify-center p-4 no-print">
+  <div class="bg-white rounded-2xl border border-borde border-t-8 border-t-navy shadow-lg p-6 sm:p-8 w-full max-w-md">
+    <h1 class="text-3xl font-bold text-navy mb-1">Control de Ofrendas</h1>
+    <p class="text-slate-600 mb-6">Ingresa con tu usuario y contraseña.</p>
+    <div id="loginError" class="hidden bg-terra-claro border-2 border-terra text-terra-dark rounded-xl p-3 mb-4 font-semibold"></div>
+    <form id="formLogin" onsubmit="iniciarSesion(event)">
+      <label class="block font-semibold mb-1">Usuario o correo</label>
+      <input type="text" id="loginUsuario" autocomplete="username" required placeholder="Ej.: usuario1 o correo@ejemplo.com" class="w-full p-3 rounded-xl border-2 border-borde mb-4">
+      <label class="block font-semibold mb-1">Contraseña</label>
+      <input type="password" id="loginClave" autocomplete="current-password" required placeholder="••••••••" class="w-full p-3 rounded-xl border-2 border-borde mb-5">
+      <button type="submit" id="btnEntrar" class="w-full py-4 rounded-xl bg-navy hover:bg-navy-dark text-white text-2xl font-bold">Entrar</button>
+    </form>
+  </div>
+</div>
+
+<!-- APLICACIÓN PRINCIPAL (oculta hasta iniciar sesión) -->
+<div id="appPrincipal" class="hidden">
 
 <!-- ENCABEZADO -->
 <header class="bg-white border-b border-borde shadow-sm no-print">
   <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center gap-3 justify-between">
     <div>
       <h1 class="text-2xl sm:text-3xl font-bold text-navy" id="titulo">Control de Ofrendas</h1>
-      <p class="text-base text-slate-600" id="estadoArchivo"></p>
+      <p class="text-base text-slate-600" id="estadoNube">Conectando...</p>
     </div>
-    <div class="flex flex-wrap gap-3 w-full sm:w-auto">
-      <button onclick="cargarExcel()" class="flex-1 sm:flex-none px-5 py-3 rounded-xl border-2 border-navy text-navy bg-white font-semibold hover:bg-crema">📂 Cargar Excel</button>
-      <button id="btnGuardar" onclick="guardarExcel()" class="flex-1 sm:flex-none px-6 py-3 rounded-xl bg-navy text-white font-bold hover:bg-navy-dark">💾 Guardar Excel</button>
+    <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+      <button id="btnReintentar" onclick="guardarEnNube(false)" class="hidden flex-1 sm:flex-none px-4 py-3 rounded-xl bg-ambar text-white font-bold">↻ Reintentar guardar</button>
+      <button onclick="confirmarActualizar()" class="flex-1 sm:flex-none px-4 py-3 rounded-xl border-2 border-borde text-slate-700 bg-white font-semibold hover:bg-crema">↻ Actualizar</button>
+      <button onclick="modalRespaldo()" class="flex-1 sm:flex-none px-4 py-3 rounded-xl border-2 border-borde text-slate-700 bg-white font-semibold hover:bg-crema">🛟 Respaldo</button>
+      <button onclick="cerrarSesion()" class="flex-1 sm:flex-none px-5 py-3 rounded-xl border-2 border-navy text-navy bg-white font-semibold hover:bg-crema">Cerrar sesión</button>
     </div>
-  </div>
-  <div id="avisoCambios" class="hidden bg-ambar-claro border-y-2 border-ambar text-center font-bold py-2 px-3 text-lg text-[#6b4a06]">
-    ⚠ Tienes cambios sin guardar en tu archivo Excel. Presiona «Guardar Excel».
   </div>
   <nav class="max-w-6xl mx-auto px-4 py-3 grid grid-cols-2 md:grid-cols-4 gap-2">
     <button class="tab activo py-3 rounded-xl border-2 border-borde bg-white font-bold" data-v="resumen" onclick="ir('resumen')">🏠 Resumen</button>
@@ -183,6 +203,8 @@ tailwind.config = { theme: { extend: { colors: {
 </section>
 </main>
 
+</div><!-- fin appPrincipal -->
+
 <!-- REPORTE IMPRIMIBLE (solo visible al imprimir) -->
 <div id="reporte"></div>
 
@@ -191,22 +213,41 @@ tailwind.config = { theme: { extend: { colors: {
   <div id="modalCaja" class="bg-white rounded-2xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto"></div>
 </div>
 <div id="toast" class="hidden no-print"></div>
-<input type="file" id="inputArchivo" accept=".xlsx" class="hidden" onchange="leerArchivoInput(this)">
+<input type="file" id="inputRespaldo" accept=".json,application/json" class="hidden" onchange="leerRespaldoArchivo(this)">
 
 <script>
+// ================= Configuración Supabase =================
+const SUPABASE_URL = 'https://eoclktibdltptngrxwoh.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_G2wiwMG6pXX_ca4uU-538w_JA3SL0-9';
+const TABLA = 'ofrendas_estado';
+const DOMINIO_CORTO = '@ofrendas.local';
+
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
 // ================= Constantes =================
 const G_OF='Ofrenda Diaria', G_ME='Gasto Mensual', G_EX='Compra Extraordinaria', G_SA='Ofrenda Sacerdote';
 const GRUPOS=[G_OF,G_ME,G_EX,G_SA], SALIDAS=[G_ME,G_EX,G_SA];
 const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const DIAS=['dom','lun','mar','mié','jue','vie','sáb'];
 const BARRA={[G_ME]:'bg-terra',[G_EX]:'bg-ambar',[G_SA]:'bg-navy'};
-const CLAVE_RESPALDO='control_ofrendas_respaldo_v1';
-const XLSX_TIPO={description:'Archivo Excel',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}};
 
-let st = { movs:[], cfg:{ nombre:'Capilla', saldoInicial:0,
-  catsMe:['Compra de vino','Compra de hostias grandes','Compra de hostias pequeñas','Aceite para los candelabros','Baterías para los micrófonos'],
-  catsEx:['Velas para el altar','Casullas para los padres','Manteles y similares'] } };
-let sucio=false, nombreArchivo=null, manejador=null, salidaGrupo=null, salidaCat=null;
+function estadoInicial(){
+  return {
+    movs: [],
+    cfg: {
+      nombre: 'Capilla',
+      saldoInicial: 0,
+      catsMe: ['Compra de vino','Compra de hostias grandes','Compra de hostias pequeñas','Aceite para los candelabros','Baterías para los micrófonos'],
+      catsEx: ['Velas para el altar','Casullas para los padres','Manteles y similares']
+    }
+  };
+}
+
+let st = estadoInicial();
+let sesionActual = null;
+let salidaGrupo = null, salidaCat = null;
+let guardando = false, pendienteGuardar = false;
+let versionNube = null; // updated_at de la nube que esta pantalla tiene cargado
 
 // ================= Utilidades =================
 const $=id=>document.getElementById(id);
@@ -223,7 +264,7 @@ const neto=mv=>mv.grupo===G_OF?cts(mv.monto):-cts(mv.monto);
 const nuevoId=()=>'M'+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,5).toUpperCase();
 const nombrePeriodo=(anio,mes)=>mes?`${MESES[mes-1]} ${anio}`:`Año ${anio}`;
 
-function rango(anio,mes){ // mes 0 = todo el año; fin exclusivo
+function rango(anio,mes){
   if(!mes) return [`${anio}-01-01`,`${anio+1}-01-01`];
   return [`${anio}-${pad(mes)}-01`, mes===12?`${anio+1}-01-01`:`${anio}-${pad(mes+1)}-01`];
 }
@@ -265,40 +306,197 @@ function abrirModal(html){ $('modalCaja').innerHTML=html; $('modal').classList.r
 function cerrarModal(){ $('modal').classList.add('hidden'); }
 const btnSec='flex-1 py-3 rounded-xl border-2 border-borde font-bold', btnPri='flex-1 py-3 rounded-xl bg-navy text-white font-bold';
 
-// ================= Defensas: respaldo, estado de cambios y cierre =================
-function respaldar(){
-  try{ localStorage.setItem(CLAVE_RESPALDO, JSON.stringify({st, nombreArchivo, cuando:new Date().toISOString()})); }catch(e){}
+// ================= Autenticación y sincronización Supabase =================
+function normalizarUsuario(u){
+  const limpio = u.trim().toLowerCase();
+  return limpio.includes('@') ? limpio : limpio + DOMINIO_CORTO;
 }
-function borrarRespaldo(){ try{ localStorage.removeItem(CLAVE_RESPALDO); }catch(e){} }
-function leerRespaldo(){ try{ const r=localStorage.getItem(CLAVE_RESPALDO); return r?JSON.parse(r):null; }catch(e){ return null; } }
+function setEstadoNube(txt, error=false){
+  const el = $('estadoNube');
+  el.textContent = txt;
+  el.className = 'text-base ' + (error ? 'text-terra-dark font-bold' : 'text-slate-600');
+  $('btnReintentar').classList.toggle('hidden', !error);
+}
+function mostrarLogin(msgError=''){
+  $('appPrincipal').classList.add('hidden');
+  $('pantallaLogin').classList.remove('hidden');
+  const err = $('loginError');
+  if(msgError){ err.textContent = msgError; err.classList.remove('hidden'); }
+  else { err.classList.add('hidden'); }
+}
+function mostrarApp(){
+  $('pantallaLogin').classList.add('hidden');
+  $('appPrincipal').classList.remove('hidden');
+}
 
-function marcarSucio(v=true){
-  sucio=v;
-  $('avisoCambios').classList.toggle('hidden',!v);
-  const b=$('btnGuardar'); b.classList.toggle('animate-pulse',v); b.classList.toggle('bg-ambar',v); b.classList.toggle('bg-navy',!v);
-  if(v) respaldar(); else borrarRespaldo();
+async function iniciarSesion(e){
+  e.preventDefault();
+  const btn = $('btnEntrar');
+  const email = normalizarUsuario($('loginUsuario').value);
+  const password = $('loginClave').value;
+  $('loginError').classList.add('hidden');
+  btn.disabled = true; btn.textContent = 'Entrando...';
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  btn.disabled = false; btn.textContent = 'Entrar';
+  if(error){
+    mostrarLogin('Usuario o contraseña incorrectos.');
+    return;
+  }
+  $('loginClave').value = '';
+  sesionActual = data.session;
+  mostrarApp();
+  await recargarDesdeNube(false);
 }
-window.addEventListener('beforeunload',e=>{ if(sucio){ respaldar(); e.preventDefault(); e.returnValue=''; } });
 
-function revisarRespaldoAlIniciar(){
-  const r=leerRespaldo(); if(!r||!r.st||!Array.isArray(r.st.movs)) return;
-  st=r.st; nombreArchivo=r.nombreArchivo||null; marcarSucio(true); renderTodo();
-  const cuando=new Date(r.cuando).toLocaleString('es');
-  abrirModal(`<h2 class="text-2xl font-bold text-[#6b4a06] mb-3">⚠ Tienes cambios sin guardar en tu archivo Excel</h2>
-    <p class="mb-3">La última vez se cerró la ventana sin guardar. Recuperamos lo que estabas registrando (último cambio: <b>${cuando}</b>).</p>
-    <p class="mb-4 text-base text-slate-700">Presiona <b>«Guardar ahora»</b>. Cuando te pregunte dónde guardar, elige tu archivo de siempre${nombreArchivo?` (<b>${esc(nombreArchivo)}</b>)`:''} y acepta reemplazarlo.</p>
-    <div class="flex flex-col sm:flex-row gap-3">
-      <button onclick="pedirDescartar()" class="${btnSec} text-terra-dark">Descartar</button>
-      <button onclick="cerrarModal()" class="${btnSec}">Más tarde</button>
-      <button onclick="cerrarModal();guardarExcel()" class="${btnPri}">💾 Guardar ahora</button></div>`);
+async function cerrarSesion(){
+  await sb.auth.signOut();
+  sesionActual = null;
+  st = estadoInicial();
+  renderTodo();
+  mostrarLogin();
 }
-function pedirDescartar(){
-  abrirModal(`<h2 class="text-2xl font-bold text-terra-dark mb-3">¿Descartar los cambios recuperados?</h2>
-    <p class="mb-4">Se borrará lo que no se había guardado en el Excel. Esto no se puede deshacer.</p>
-    <div class="flex gap-3"><button onclick="revisarRespaldoAlIniciar()" class="${btnSec}">No, volver</button>
-    <button onclick="descartar()" class="flex-1 py-3 rounded-xl bg-terra text-white font-bold">Sí, descartar</button></div>`);
+
+async function recargarDesdeNube(mostrarAviso=false){
+  if(!sesionActual) return;
+  setEstadoNube('⏳ Cargando datos...');
+  const { data, error } = await sb
+    .from(TABLA)
+    .select('datos, updated_at')
+    .eq('user_id', sesionActual.user.id)
+    .maybeSingle();
+
+  if(error){
+    setEstadoNube('⚠ Error al cargar datos de la nube', true);
+    aviso('No se pudo conectar con la base de datos', 'error');
+    return;
+  }
+  if(data && data.datos && Array.isArray(data.datos.movs)){
+    const base = estadoInicial();
+    st = {
+      movs: data.datos.movs,
+      cfg: { ...base.cfg, ...(data.datos.cfg || {}) }
+    };
+  } else {
+    st = estadoInicial();
+  }
+  versionNube = data && data.updated_at ? data.updated_at : null;
+  renderTodo();
+  const hora = data && data.updated_at ? new Date(data.updated_at).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'}) : '';
+  setEstadoNube(hora ? `☁ Al día en la nube (${hora})` : '☁ Conectado · Listo para empezar');
+  if(mostrarAviso) aviso('✔ Datos actualizados desde la nube', 'info');
 }
-function descartar(){ borrarRespaldo(); location.reload(); }
+
+async function guardarEnNube(forzar=false){
+  if(!sesionActual) return;
+  if(guardando){ pendienteGuardar = true; return; }
+  guardando = true;
+  pendienteGuardar = false;
+  setEstadoNube('⏳ Guardando en la nube...');
+  // Defensa: si otro aparato guardó algo más nuevo, esta pantalla no lo pisa
+  if(!forzar){
+    const { data: act, error: errAct } = await sb.from(TABLA).select('updated_at').eq('user_id', sesionActual.user.id).maybeSingle();
+    if(errAct){
+      guardando = false;
+      setEstadoNube('⚠ No se pudo guardar. Revisa tu internet y presiona Reintentar.', true);
+      aviso('Error al guardar en la nube', 'error');
+      return;
+    }
+    const tNube = act && act.updated_at ? new Date(act.updated_at).getTime() : 0;
+    const tMia = versionNube ? new Date(versionNube).getTime() : 0;
+    if(tNube && tNube > tMia){
+      guardando = false; pendienteGuardar = false;
+      conflictoNube();
+      return;
+    }
+  }
+  const ahora = new Date().toISOString();
+  const { data: guardado, error } = await sb
+    .from(TABLA)
+    .upsert({ user_id: sesionActual.user.id, datos: st, updated_at: ahora }, { onConflict: 'user_id' })
+    .select('updated_at').maybeSingle();
+  if(!error) versionNube = (guardado && guardado.updated_at) || ahora;
+  guardando = false;
+  if(error){
+    setEstadoNube('⚠ No se pudo guardar. Revisa tu internet y presiona Reintentar.', true);
+    aviso('Error al guardar en la nube', 'error');
+    return;
+  }
+  const hora = new Date(ahora).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
+  setEstadoNube(`☁ Guardado en la nube (${hora})`);
+  if(pendienteGuardar) guardarEnNube();
+}
+
+window.addEventListener('focus', ()=>{ if(sesionActual && !guardando && !pendienteGuardar) recargarDesdeNube(false); });
+
+// ================= Respaldo (descargar / cargar) =================
+const sello=()=>{const d=new Date();return `${isoDeFecha(d)}_${pad(d.getHours())}${pad(d.getMinutes())}`;};
+function totalesDe(datos){
+  let e=0,s=0; for(const m of datos.movs){ if(m.grupo===G_OF) e+=cts(m.monto); else s+=cts(m.monto); }
+  return {n:datos.movs.length,e,s};
+}
+function descargarRespaldo(motivo='Respaldo'){
+  const paquete={ app:'control-ofrendas', formato:1, generado:new Date().toISOString(), motivo, datos:st };
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(paquete,null,1)],{type:'application/json'}));
+  a.download=`respaldo_ofrendas_${sello()}.json`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+  const t=totalesDe(st);
+  aviso(`✔ Respaldo descargado: ${t.n} movimientos (carpeta Descargas)`);
+}
+function confirmarActualizar(){
+  const t=totalesDe(st);
+  abrirModal(`<h2 class="text-2xl font-bold text-[#6b4a06] mb-3">⚠ ¿Seguro que quieres actualizar?</h2>
+    <p class="mb-3">Esto <b>reemplaza lo que ves en esta pantalla</b> por lo que está guardado en la nube.</p>
+    <p class="mb-3">Antes de hacerlo, se va a <b>descargar un respaldo</b> con todo lo que tienes ahora en pantalla
+      (${t.n} movimientos · ofrendas ${fmt(t.e)} · salidas ${fmt(t.s)}). Guárdalo: con él se puede recuperar todo si algo sale mal.</p>
+    <p class="mb-4 text-base text-slate-600">Normalmente no hace falta usar este botón: la página ya se pone al día sola.</p>
+    <div class="flex flex-col sm:flex-row gap-3"><button onclick="cerrarModal()" class="${btnSec}">No, cancelar</button>
+    <button onclick="cerrarModal();descargarRespaldo('Antes de actualizar');setTimeout(()=>recargarDesdeNube(true),600)" class="${btnPri}">Sí, descargar respaldo y actualizar</button></div>`);
+}
+function conflictoNube(){
+  descargarRespaldo('Conflicto: había datos más nuevos en la nube');
+  abrirModal(`<h2 class="text-2xl font-bold text-[#6b4a06] mb-3">⚠ Hay datos más nuevos en la nube</h2>
+    <p class="mb-3">Desde otro aparato o pestaña se guardó información más reciente. Para no borrarla, <b>lo último que hiciste aquí no se guardó</b>.</p>
+    <p class="mb-4">Se descargó un respaldo de esta pantalla por seguridad. Presiona el botón para traer los datos nuevos y luego <b>vuelve a registrar lo último</b> que anotaste.</p>
+    <button onclick="cerrarModal();recargarDesdeNube(true)" class="w-full ${btnPri}">Traer los datos nuevos</button>`);
+  setEstadoNube('⚠ No se guardó: hay datos más nuevos en la nube', true);
+}
+function modalRespaldo(){
+  const t=totalesDe(st);
+  abrirModal(`<h2 class="text-2xl font-bold text-navy mb-3">🛟 Respaldo</h2>
+    <p class="mb-4">Ahora en pantalla: <b>${t.n}</b> movimientos · ofrendas <b>${fmt(t.e)}</b> · salidas <b>${fmt(t.s)}</b>.</p>
+    <button onclick="cerrarModal();descargarRespaldo()" class="w-full py-4 rounded-xl bg-navy text-white text-xl font-bold mb-3">⬇ Descargar respaldo</button>
+    <button onclick="$('inputRespaldo').value='';$('inputRespaldo').click()" class="w-full py-4 rounded-xl border-2 border-terra text-terra-dark text-xl font-bold mb-3">⬆ Cargar un respaldo</button>
+    <p class="text-base text-slate-600 mb-4">«Cargar un respaldo» reemplaza todo lo que hay en la nube por lo que trae el archivo. Úsalo solo para recuperar información.</p>
+    <button onclick="cerrarModal()" class="w-full ${btnSec}">Cerrar</button>`);
+}
+let respaldoPendiente=null;
+async function leerRespaldoArchivo(inp){
+  const f=inp.files[0]; if(!f) return;
+  let p;
+  try{ p=JSON.parse(await f.text()); }catch(e){ aviso('Ese archivo no es un respaldo válido','error'); return; }
+  if(!p||p.app!=='control-ofrendas'||!p.datos||!Array.isArray(p.datos.movs)){ aviso('Ese archivo no es un respaldo de Control de Ofrendas','error'); return; }
+  respaldoPendiente=p;
+  const t=totalesDe(p.datos), a=totalesDe(st);
+  abrirModal(`<h2 class="text-2xl font-bold text-terra-dark mb-3">¿Cargar este respaldo?</h2>
+    <table class="w-full text-base mb-4"><thead><tr><th></th><th class="text-right">En el respaldo</th><th class="text-right">Ahora</th></tr></thead><tbody>
+      <tr><td>Movimientos</td><td class="text-right font-bold">${t.n}</td><td class="text-right">${a.n}</td></tr>
+      <tr><td>Ofrendas</td><td class="text-right font-bold">${fmt(t.e)}</td><td class="text-right">${fmt(a.e)}</td></tr>
+      <tr><td>Salidas</td><td class="text-right font-bold">${fmt(t.s)}</td><td class="text-right">${fmt(a.s)}</td></tr></tbody></table>
+    <p class="mb-2">Respaldo hecho el <b>${new Date(p.generado).toLocaleString('es')}</b>.</p>
+    <p class="mb-4">Lo que hay ahora se reemplaza. Antes se descargará un respaldo de lo actual, por si acaso.</p>
+    <div class="flex gap-3"><button onclick="cerrarModal()" class="${btnSec}">No, cancelar</button>
+    <button onclick="aplicarRespaldo()" class="flex-1 py-3 rounded-xl bg-terra text-white font-bold">Sí, cargar</button></div>`);
+}
+async function aplicarRespaldo(){
+  if(!respaldoPendiente) return;
+  cerrarModal(); descargarRespaldo('Antes de cargar un respaldo');
+  const base=estadoInicial();
+  st={ movs:respaldoPendiente.datos.movs, cfg:{...base.cfg,...(respaldoPendiente.datos.cfg||{})} };
+  respaldoPendiente=null; renderTodo();
+  await guardarEnNube(true);
+  aviso('✔ Respaldo cargado y guardado en la nube');
+}
 
 // ================= Navegación =================
 function ir(v){
@@ -311,7 +509,6 @@ function ir(v){
 function renderTodo(){ llenarSelectores(); renderCabecera(); renderResumen(); renderEntradas(); renderHistorial(); }
 function renderCabecera(){
   $('titulo').textContent='Control de Ofrendas — '+st.cfg.nombre;
-  $('estadoArchivo').textContent= nombreArchivo ? `Archivo: ${nombreArchivo}` : 'Sin archivo cargado: puedes empezar a registrar ahora mismo.';
 }
 
 // ================= Resumen =================
@@ -341,7 +538,7 @@ function modalSaldoInicial(){
 function guardarSaldoInicial(){
   const v=parseFloat($('mSaldo').value); if(isNaN(v)){aviso('Escribe un monto válido','error');return;}
   st.cfg.saldoInicial=cts(v)/100; st.cfg.nombre=$('mNombre').value.trim()||'Capilla';
-  cerrarModal(); marcarSucio(); renderTodo(); aviso('✔ Saldo inicial actualizado');
+  cerrarModal(); renderTodo(); guardarEnNube(); aviso('✔ Saldo inicial actualizado');
 }
 
 // ================= Entradas =================
@@ -352,7 +549,7 @@ function guardarEntrada(){
   if(!fecha){aviso('Falta la fecha','error');return;}
   if(monto===null){aviso('Escribe un monto mayor que cero','error');$('eMonto').focus();return;}
   st.movs.push({id:nuevoId(),fecha,grupo:G_OF,categoria:'Ofrenda del día',detalle:$('eNota').value.trim(),monto});
-  $('eMonto').value=''; $('eNota').value=''; marcarSucio(); renderTodo();
+  $('eMonto').value=''; $('eNota').value=''; renderTodo(); guardarEnNube();
   aviso(`✔ Ofrenda de ${fmt(cts(monto))} guardada (${fFecha(fecha)})`); $('eMonto').focus();
 }
 function renderEntradas(){
@@ -405,9 +602,9 @@ function guardarSalida(){
   if(nueva) catsDe(salidaGrupo).push(nueva);
   const detalle=salidaGrupo===G_SA?[$('sSacerdote').value.trim(),$('sDesc').value.trim()].filter(Boolean).join(' — '):$('sDesc').value.trim();
   st.movs.push({id:nuevoId(),fecha,grupo:salidaGrupo,categoria:cat,detalle,monto});
-  marcarSucio(); aviso(`✔ Salida de ${fmt(cts(monto))} guardada: ${cat}`);
+  aviso(`✔ Salida de ${fmt(cts(monto))} guardada: ${cat}`);
   ['sMonto','sDesc','sSacerdote','sOtra'].forEach(i=>$(i).value='');
-  salidaCat=null; $('sOtra').classList.add('hidden'); pintarCats(); renderTodo();
+  salidaCat=null; $('sOtra').classList.add('hidden'); pintarCats(); renderTodo(); guardarEnNube();
 }
 
 // ================= Historial =================
@@ -448,7 +645,7 @@ function guardarEdicion(id){
   const m=st.movs.find(x=>x.id===id), monto=leerMonto('xM'), fecha=$('xF').value;
   if(!fecha||monto===null){aviso('Revisa la fecha y el monto','error');return;}
   Object.assign(m,{fecha,grupo:$('xG').value,categoria:$('xC').value.trim()||$('xG').value,detalle:$('xD').value.trim(),monto});
-  cerrarModal(); marcarSucio(); renderTodo(); aviso('✔ Cambios guardados');
+  cerrarModal(); renderTodo(); guardarEnNube(); aviso('✔ Cambios guardados');
 }
 function pedirBorrar(id){
   const m=st.movs.find(x=>x.id===id);
@@ -458,7 +655,7 @@ function pedirBorrar(id){
     <div class="flex gap-3"><button onclick="cerrarModal()" class="${btnSec}">No, volver</button>
     <button onclick="borrar('${id}')" class="flex-1 py-3 rounded-xl bg-terra text-white font-bold">Sí, eliminar</button></div>`);
 }
-function borrar(id){ st.movs=st.movs.filter(x=>x.id!==id); cerrarModal(); marcarSucio(); renderTodo(); aviso('Movimiento eliminado','info'); }
+function borrar(id){ st.movs=st.movs.filter(x=>x.id!==id); cerrarModal(); renderTodo(); guardarEnNube(); aviso('Movimiento eliminado','info'); }
 
 // ================= Reporte por período (imprimir / PDF) =================
 const sigDia=iso=>{const [y,m,d]=iso.split('-').map(Number);return isoDeFecha(new Date(y,m-1,d+1));};
@@ -537,119 +734,22 @@ function imprimirRango(){
   setTimeout(()=>{ window.print(); document.title=tituloPrevio; },150);
 }
 
-// ================= Excel =================
-const serial=iso=>{const [y,m,d]=iso.split('-').map(Number);return (Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/86400000;};
-function isoDe(v){
-  if(typeof v==='number'){const d=new Date(Date.UTC(1899,11,30)+Math.round(v)*86400000);return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`;}
-  const s=String(v).trim(); let r;
-  if(r=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)) return `${r[1]}-${pad(r[2])}-${pad(r[3])}`;
-  if(r=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/)) return `${r[3]}-${pad(r[2])}-${pad(r[1])}`;
-  return null;
-}
-function construirLibro(){
-  const wb=XLSX.utils.book_new(), F='"$"#,##0.00', ord=[...st.movs].sort((a,b)=>a.fecha.localeCompare(b.fecha));
-  // Hoja 1: Movimientos
-  const aoa=[['ID','Fecha','Tipo','Grupo','Categoría','Detalle','Monto']].concat(ord.map(m=>[m.id,m.fecha,tipoDe(m.grupo),m.grupo,m.categoria,m.detalle,m.monto]));
-  const ws=XLSX.utils.aoa_to_sheet(aoa);
-  ord.forEach((m,i)=>{ const r=i+2; ws['B'+r]={t:'n',v:serial(m.fecha),z:'dd/mm/yyyy'}; ws['G'+r].z=F; });
-  ws['!cols']=[{wch:14},{wch:12},{wch:9},{wch:22},{wch:30},{wch:40},{wch:12}];
-  XLSX.utils.book_append_sheet(wb,ws,'Movimientos');
-  // Hoja 2: Configuracion
-  const cfg=[['Clave','Valor'],['Nombre de la capilla',st.cfg.nombre],['Saldo Inicial',st.cfg.saldoInicial],
-    ['Categorias Gasto Mensual',st.cfg.catsMe.join(' | ')],['Categorias Compra Extraordinaria',st.cfg.catsEx.join(' | ')],
-    ['Guardado el',new Date().toLocaleString('es')]];
-  const wc=XLSX.utils.aoa_to_sheet(cfg); wc['B3'].z=F; wc['!cols']=[{wch:32},{wch:100}];
-  XLSX.utils.book_append_sheet(wb,wc,'Configuracion');
-  // Hoja 3: Resumen mensual (solo lectura, se rehace al guardar)
-  const meses=[...new Set(ord.map(m=>m.fecha.slice(0,7)))], rs=[['Mes','Saldo anterior','Ofrendas','Gastos mensuales','Compras extraordinarias','Ofrendas a sacerdotes','Total salidas','Saldo final']];
-  for(const ym of meses){ const p=calcularPeriodo(+ym.slice(0,4),+ym.slice(5));
-    rs.push([nombrePeriodo(+ym.slice(0,4),+ym.slice(5)),p.ant/100,p.ent/100,p.porGrupo[G_ME]/100,p.porGrupo[G_EX]/100,p.porGrupo[G_SA]/100,p.sal/100,p.fin/100]); }
-  const wr=XLSX.utils.aoa_to_sheet(rs);
-  for(let r=2;r<=rs.length;r++) for(const c of 'BCDEFGH') wr[c+r].z=F;
-  wr['!cols']=[{wch:16},...Array(7).fill({wch:18})];
-  XLSX.utils.book_append_sheet(wb,wr,'Resumen mensual');
-  return XLSX.write(wb,{bookType:'xlsx',type:'array'});
-}
-function leerLibro(buf,nombre){
-  const wb=XLSX.read(buf,{type:'array'}), ws=wb.Sheets['Movimientos'];
-  if(!ws) throw new Error('Este archivo no es del Control de Ofrendas (le falta la hoja «Movimientos»).');
-  const filas=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''}), enc=(filas[0]||[]).map(x=>String(x).trim()), col=n=>enc.indexOf(n);
-  const movs=[], malas=[], ids=new Set();
-  filas.slice(1).forEach((f,i)=>{
-    if(f.every(x=>x==='')) return;
-    const fecha=isoDe(f[col('Fecha')]), monto=parseFloat(f[col('Monto')]), grupo=String(f[col('Grupo')]).trim();
-    if(!fecha||isNaN(monto)||!GRUPOS.includes(grupo)){ malas.push(i+2); return; }
-    let id=String(f[col('ID')]||'').trim(); if(!id||ids.has(id)) id=nuevoId(); ids.add(id);
-    movs.push({id,fecha,grupo,categoria:String(f[col('Categoría')]||grupo),detalle:String(f[col('Detalle')]??''),monto:cts(monto)/100});
-  });
-  const cfg={...st.cfg}; let guardado='';
-  const wc=wb.Sheets['Configuracion'];
-  if(wc) for(const [k,v] of XLSX.utils.sheet_to_json(wc,{header:1,raw:true,defval:''}).slice(1)){
-    if(k==='Nombre de la capilla'&&v) cfg.nombre=String(v);
-    if(k==='Saldo Inicial') cfg.saldoInicial=cts(v)/100;
-    if(k==='Categorias Gasto Mensual'&&v) cfg.catsMe=String(v).split('|').map(s=>s.trim()).filter(Boolean);
-    if(k==='Categorias Compra Extraordinaria'&&v) cfg.catsEx=String(v).split('|').map(s=>s.trim()).filter(Boolean);
-    if(k==='Guardado el') guardado=String(v);
-  }
-  st={movs,cfg}; nombreArchivo=nombre; marcarSucio(false); renderTodo();
-  if(malas.length) abrirModal(`<h2 class="text-2xl font-bold text-[#6b4a06] mb-3">Atención</h2>
-    <p class="mb-4">El archivo se cargó, pero ${malas.length} fila(s) tenían datos incompletos y no se tomaron en cuenta (filas del Excel: ${malas.slice(0,15).join(', ')}${malas.length>15?'…':''}).</p>
-    <button onclick="cerrarModal()" class="w-full ${btnPri}">Entendido</button>`);
-  else aviso(`✔ Archivo cargado: ${movs.length} movimientos${guardado?' · guardado el '+guardado:''}`);
-}
-function cargarExcel(){
-  if(sucio){
-    abrirModal(`<h2 class="text-2xl font-bold text-[#6b4a06] mb-3">Tienes cambios sin guardar</h2>
-      <p class="mb-4">Si cargas otro archivo, se pierde lo registrado desde la última vez que guardaste.</p>
-      <div class="flex flex-col sm:flex-row gap-3"><button onclick="cerrarModal()" class="${btnSec}">Volver</button>
-      <button onclick="cerrarModal();guardarExcel()" class="${btnPri}">Guardar primero</button>
-      <button onclick="cerrarModal();abrirSelector()" class="flex-1 py-3 rounded-xl bg-terra text-white font-bold">Cargar de todos modos</button></div>`);
-    return;
-  }
-  abrirSelector();
-}
-async function abrirSelector(){
-  if(window.showOpenFilePicker){
-    let h;
-    try{ [h]=await showOpenFilePicker({types:[XLSX_TIPO],multiple:false}); }
-    catch(e){ if(e.name==='AbortError') return; h=null; }
-    if(h){
-      try{ const f=await h.getFile(); leerLibro(await f.arrayBuffer(),f.name); manejador=h; }
-      catch(e){ aviso(e.message||'No se pudo leer el archivo','error'); }
-      return;
-    }
-  }
-  $('inputArchivo').value=''; $('inputArchivo').click();
-}
-async function leerArchivoInput(inp){
-  const f=inp.files[0]; if(!f) return;
-  try{ leerLibro(await f.arrayBuffer(),f.name); manejador=null; }catch(e){ aviso(e.message||'No se pudo leer el archivo','error'); }
-}
-async function guardarExcel(){
-  const datos=construirLibro();
-  if(window.showSaveFilePicker||manejador){
-    try{
-      if(!manejador) manejador=await showSaveFilePicker({suggestedName:nombreArchivo||'control_ofrendas.xlsx',types:[XLSX_TIPO]});
-      if(manejador.requestPermission && (await manejador.requestPermission({mode:'readwrite'}))!=='granted') throw new Error('sin permiso');
-      const w=await manejador.createWritable(); await w.write(datos); await w.close();
-      nombreArchivo=manejador.name; marcarSucio(false); renderCabecera(); aviso('✔ Guardado en '+nombreArchivo); return;
-    }catch(e){
-      if(e.name==='AbortError') return;
-      manejador=null; // si falla la escritura directa, se usa la descarga de respaldo
-    }
-  }
-  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([datos],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-  a.download=nombreArchivo||'control_ofrendas.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),3000);
-  nombreArchivo=a.download; marcarSucio(false); renderCabecera(); aviso('✔ Archivo descargado: búscalo en tu carpeta de Descargas');
-}
-
 // ================= Inicio =================
 $('eFecha').value=hoy(); $('sFecha').value=hoy(); avisoFinde();
 $('eFecha').addEventListener('change',()=>{avisoFinde();renderEntradas();});
 $('eMonto').addEventListener('keydown',e=>{if(e.key==='Enter')guardarEntrada();});
 $('modal').addEventListener('click',e=>{if(e.target.id==='modal')cerrarModal();});
-renderTodo();
-revisarRespaldoAlIniciar();
+
+(async function arrancar(){
+  const { data } = await sb.auth.getSession();
+  if(data && data.session){
+    sesionActual = data.session;
+    mostrarApp();
+    await recargarDesdeNube(false);
+  } else {
+    mostrarLogin();
+  }
+})();
 </script>
 </body>
 </html>
