@@ -19,7 +19,7 @@ tailwind.config = { theme: { extend: { colors: {
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
 <style>
   body { font-size: 18px; }
-  input, select { font-size: 20px !important; }
+  input, select, textarea { font-size: 20px !important; }
   .tab.activo { background:#1f3a5f; color:#fff; border-color:#1f3a5f; }
   .chip.activo { background:#1f3a5f; color:#fff; border-color:#1f3a5f; }
   .grupo-btn.activo { outline: 4px solid #1f3a5f; outline-offset: 2px; }
@@ -66,16 +66,17 @@ tailwind.config = { theme: { extend: { colors: {
     </div>
     <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
       <button id="btnReintentar" onclick="guardarEnNube(false)" class="hidden flex-1 sm:flex-none px-4 py-3 rounded-xl bg-ambar text-white font-bold">↻ Reintentar guardar</button>
-      <button onclick="confirmarActualizar()" class="flex-1 sm:flex-none px-4 py-3 rounded-xl border-2 border-borde text-slate-700 bg-white font-semibold hover:bg-crema">↻ Actualizar</button>
-      <button onclick="modalRespaldo()" class="flex-1 sm:flex-none px-4 py-3 rounded-xl border-2 border-borde text-slate-700 bg-white font-semibold hover:bg-crema">🛟 Respaldo</button>
+      <button data-fin onclick="confirmarActualizar()" class="flex-1 sm:flex-none px-4 py-3 rounded-xl border-2 border-borde text-slate-700 bg-white font-semibold hover:bg-crema">↻ Actualizar</button>
+      <button data-fin onclick="modalRespaldo()" class="flex-1 sm:flex-none px-4 py-3 rounded-xl border-2 border-borde text-slate-700 bg-white font-semibold hover:bg-crema">🛟 Respaldo</button>
       <button onclick="cerrarSesion()" class="flex-1 sm:flex-none px-5 py-3 rounded-xl border-2 border-navy text-navy bg-white font-semibold hover:bg-crema">Cerrar sesión</button>
     </div>
   </div>
-  <nav class="max-w-6xl mx-auto px-4 py-3 grid grid-cols-2 md:grid-cols-4 gap-2">
-    <button class="tab activo py-3 rounded-xl border-2 border-borde bg-white font-bold" data-v="resumen" onclick="ir('resumen')">🏠 Resumen</button>
-    <button class="tab py-3 rounded-xl border-2 border-borde bg-white font-bold" data-v="entrada" onclick="ir('entrada')">➕ Ofrenda</button>
-    <button class="tab py-3 rounded-xl border-2 border-borde bg-white font-bold" data-v="salida" onclick="ir('salida')">➖ Salida</button>
-    <button class="tab py-3 rounded-xl border-2 border-borde bg-white font-bold" data-v="historial" onclick="ir('historial')">📋 Historial</button>
+  <nav id="navTabs" class="max-w-6xl mx-auto px-4 py-3 grid grid-cols-2 md:grid-cols-4 gap-2">
+    <button class="tab activo py-3 rounded-xl border-2 border-borde bg-white font-bold" data-v="resumen" data-fin onclick="ir('resumen')">🏠 Resumen</button>
+    <button class="tab py-3 rounded-xl border-2 border-borde bg-white font-bold" data-v="entrada" data-fin onclick="ir('entrada')">➕ Ofrenda</button>
+    <button class="tab py-3 rounded-xl border-2 border-borde bg-white font-bold" data-v="salida" data-fin onclick="ir('salida')">➖ Salida</button>
+    <button class="tab py-3 rounded-xl border-2 border-borde bg-white font-bold" data-v="historial" data-fin onclick="ir('historial')">📋 Historial</button>
+    <button class="tab hidden py-3 rounded-xl border-2 border-borde bg-white font-bold" data-v="intenciones" data-int onclick="ir('intenciones')">🙏 Intenciones</button>
   </nav>
 </header>
 
@@ -200,6 +201,31 @@ tailwind.config = { theme: { extend: { colors: {
       <tfoot id="hTotales" class="bg-crema font-bold"></tfoot>
     </table>
   </div>
+</section>
+<!-- INTENCIONES -->
+<section id="v-intenciones" class="vista hidden">
+  <div class="flex flex-wrap items-center gap-2 mb-4">
+    <button onclick="moverSemana(-7)" class="px-4 py-3 rounded-xl border-2 border-borde bg-white font-bold" aria-label="Semana anterior">◀</button>
+    <div id="iSemana" class="text-xl font-bold text-navy px-2"></div>
+    <button onclick="moverSemana(7)" class="px-4 py-3 rounded-xl border-2 border-borde bg-white font-bold" aria-label="Semana siguiente">▶</button>
+    <button onclick="irSemanaActual()" class="px-4 py-3 rounded-xl border-2 border-borde bg-white font-semibold">Esta semana</button>
+    <button onclick="imprimirIntenciones()" class="w-full sm:w-auto sm:ml-auto px-5 py-3 rounded-xl bg-navy hover:bg-navy-dark text-white font-bold">🖨 Imprimir semana</button>
+  </div>
+  <div class="bg-white rounded-2xl p-5 border border-borde border-t-8 border-t-navy shadow-sm mb-6">
+    <h2 class="text-2xl font-bold text-navy mb-4">Agregar intención</h2>
+    <div class="font-semibold mb-2">1. ¿Qué tipo de intención es?</div>
+    <div id="iTipos" class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4"></div>
+    <label class="block font-semibold mb-1">2. ¿Por quién se ofrece?</label>
+    <p class="text-base text-slate-500 mb-1">Puedes escribir varios nombres, uno por línea.</p>
+    <textarea id="iNombres" rows="3" placeholder="Ej.: María López" class="w-full p-3 rounded-xl border-2 border-borde mb-3"></textarea>
+    <label class="block font-semibold mb-1">Pedida por (opcional)</label>
+    <input id="iSolicita" type="text" placeholder="Ej.: su hija Ana" class="w-full p-3 rounded-xl border-2 border-borde mb-4">
+    <div class="font-semibold mb-2">3. ¿En qué misas?</div>
+    <div id="iDias" class="flex flex-wrap gap-2 mb-2"></div>
+    <button onclick="intDiasSemana()" class="px-4 py-3 rounded-xl border-2 border-navy text-navy bg-white font-bold mb-4">📅 Toda la semana (lunes a viernes)</button>
+    <button onclick="guardarIntencion()" class="w-full py-4 rounded-xl bg-verde hover:bg-verde-dark text-white text-2xl font-bold">✔ Guardar intención</button>
+  </div>
+  <div id="iTablero" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
 </section>
 </main>
 
@@ -344,14 +370,14 @@ async function iniciarSesion(e){
   }
   $('loginClave').value = '';
   sesionActual = data.session;
-  mostrarApp();
-  await recargarDesdeNube(false);
+  await entrarApp();
 }
 
 async function cerrarSesion(){
   await sb.auth.signOut();
   sesionActual = null;
-  st = estadoInicial();
+  st = estadoInicial(); intLista = []; versionNube = null;
+  permisos = {finanzas:true, intenciones:false};
   renderTodo();
   mostrarLogin();
 }
@@ -426,7 +452,10 @@ async function guardarEnNube(forzar=false){
   if(pendienteGuardar) guardarEnNube();
 }
 
-window.addEventListener('focus', ()=>{ if(sesionActual && !guardando && !pendienteGuardar) recargarDesdeNube(false); });
+window.addEventListener('focus', ()=>{
+  if(sesionActual && permisos.finanzas && !guardando && !pendienteGuardar) recargarDesdeNube(false);
+  if(sesionActual && permisos.intenciones && vistaActual==='intenciones') cargarIntenciones();
+});
 
 // ================= Respaldo (descargar / cargar) =================
 const sello=()=>{const d=new Date();return `${isoDeFecha(d)}_${pad(d.getHours())}${pad(d.getMinutes())}`;};
@@ -498,8 +527,157 @@ async function aplicarRespaldo(){
   aviso('✔ Respaldo cargado y guardado en la nube');
 }
 
+// ================= Permisos por usuario =================
+// Sin la tabla app_permisos (o sin fila), el usuario ve solo finanzas: así funciona igual que antes.
+let permisos = {finanzas:true, intenciones:false};
+async function cargarPermisos(){
+  permisos = {finanzas:true, intenciones:false};
+  const { data, error } = await sb.from('app_permisos').select('finanzas, intenciones').eq('user_id', sesionActual.user.id).maybeSingle();
+  if(!error && data) permisos = {finanzas:!!data.finanzas, intenciones:!!data.intenciones};
+}
+function aplicarPermisos(){
+  document.querySelectorAll('[data-fin]').forEach(e=>e.classList.toggle('hidden',!permisos.finanzas));
+  document.querySelectorAll('[data-int]').forEach(e=>e.classList.toggle('hidden',!permisos.intenciones));
+  const n=(permisos.finanzas?4:0)+(permisos.intenciones?1:0);
+  $('navTabs').classList.toggle('hidden', n<=1);
+  $('navTabs').className=$('navTabs').className.replace(/md:grid-cols-\d/,'md:grid-cols-'+(n>=5?5:4));
+}
+async function entrarApp(){
+  mostrarApp();
+  $('estadoNube').textContent='Conectando...';
+  await cargarPermisos();
+  aplicarPermisos();
+  if(permisos.finanzas){ await recargarDesdeNube(false); ir('resumen'); }
+  else if(permisos.intenciones){ $('estadoNube').textContent='☁ Conectado'; ir('intenciones'); }
+  else { $('estadoNube').textContent='Este usuario no tiene módulos asignados.'; }
+}
+
+// ================= Intenciones de misa =================
+const TIPOS_INT=['Intenciones especiales','Cumpleaños','Enfermos','Eterno descanso'];
+const ICONO_INT={'Intenciones especiales':'🙏','Cumpleaños':'🎂','Enfermos':'🩺','Eterno descanso':'🕯️'};
+const DIAS_LARGO=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+const sumarDias=(iso,n)=>{const [y,m,d]=iso.split('-').map(Number);return isoDeFecha(new Date(y,m-1,d+n));};
+const lunesDe=iso=>sumarDias(iso,-((diaSem(iso)+6)%7));
+const fechaLarga=iso=>{const [y,m,d]=iso.split('-').map(Number);return `${DIAS_LARGO[diaSem(iso)]} ${d} de ${MESES[m-1].toLowerCase()} de ${y}`;};
+let intLunes=lunesDe(hoy()), intLista=[], intTipo=null, intDias=new Set(), intCargando=false;
+
+function moverSemana(n){ intLunes=sumarDias(intLunes,n); intDias=new Set(); cargarIntenciones(); }
+function irSemanaActual(){ intLunes=lunesDe(hoy()); intDias=new Set(); cargarIntenciones(); }
+function intDiasSemana(){ intDias=new Set([0,1,2,3,4].map(i=>sumarDias(intLunes,i))); pintarFormInt(); }
+function intToggleDia(f){ intDias.has(f)?intDias.delete(f):intDias.add(f); pintarFormInt(); }
+function intElegirTipo(i){ intTipo=TIPOS_INT[i]; pintarFormInt(); }
+
+async function cargarIntenciones(){
+  if(!sesionActual||intCargando) return;
+  intCargando=true;
+  const { data, error } = await sb.from('intenciones').select('*')
+    .gte('fecha', intLunes).lte('fecha', sumarDias(intLunes,6))
+    .order('created_at', {ascending:true});
+  intCargando=false;
+  if(error){
+    intLista=[]; renderIntenciones();
+    $('iTablero').innerHTML=`<div class="bg-white rounded-2xl p-5 border-2 border-terra text-terra-dark font-bold lg:col-span-2">No se pudieron cargar las intenciones. Revisa tu internet y vuelve a entrar a esta pestaña.</div>`;
+    return;
+  }
+  intLista=data||[]; renderIntenciones();
+}
+function pintarFormInt(){
+  const chip='px-4 py-3 rounded-xl border-2 font-semibold';
+  $('iTipos').innerHTML=TIPOS_INT.map((t,i)=>`<button onclick="intElegirTipo(${i})" class="${chip} ${intTipo===t?'bg-navy text-white border-navy':'bg-white border-borde'}">${ICONO_INT[t]} ${t}</button>`).join('');
+  $('iDias').innerHTML=[0,1,2,3,4].map(i=>{const f=sumarDias(intLunes,i), [,,d]=f.split('-');
+    return `<button onclick="intToggleDia('${f}')" class="${chip} ${intDias.has(f)?'bg-navy text-white border-navy':'bg-white border-borde'}">${DIAS_LARGO[i+1]} ${+d}</button>`;}).join('');
+}
+function renderIntenciones(){
+  const vie=sumarDias(intLunes,4), [y1,m1,d1]=intLunes.split('-').map(Number), [y2,m2,d2]=vie.split('-').map(Number);
+  $('iSemana').textContent=`Semana del ${d1}${m1!==m2?' de '+MESES[m1-1].toLowerCase():''} al ${d2} de ${MESES[m2-1].toLowerCase()} de ${y2}`;
+  pintarFormInt();
+  const dias=[0,1,2,3,4].map(i=>sumarDias(intLunes,i));
+  [5,6].forEach(i=>{const f=sumarDias(intLunes,i); if(intLista.some(x=>x.fecha===f)) dias.push(f);});
+  $('iTablero').innerHTML=dias.map(f=>{
+    const delDia=intLista.filter(x=>x.fecha===f), esHoy=f===hoy();
+    const secciones=TIPOS_INT.map(t=>{
+      const l=delDia.filter(x=>x.tipo===t); if(!l.length) return '';
+      return `<div class="mb-3"><div class="font-bold text-navy">${ICONO_INT[t]} ${t.toUpperCase()}</div>
+        ${l.map(x=>`<div class="flex items-center gap-3 py-2 border-b border-borde">
+          <input type="checkbox" class="w-6 h-6 shrink-0" ${x.leida?'checked':''} onchange="marcarLeida('${x.id}',this.checked)" title="Marcar como leída">
+          <span class="flex-1 ${x.leida?'line-through text-slate-400':''}">${esc(x.nombre)}${x.solicitante?` <span class="text-sm text-slate-500">· pedida por ${esc(x.solicitante)}</span>`:''}</span>
+          <button onclick="pedirBorrarInt('${x.id}')" class="px-3 py-1 rounded-lg border-2 border-terra text-terra-dark font-bold" aria-label="Eliminar">✕</button></div>`).join('')}</div>`;
+    }).join('');
+    return `<div class="bg-white rounded-2xl p-5 border ${esHoy?'border-navy border-2':'border-borde'} shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h3 class="text-xl font-bold">${fechaLarga(f)}${esHoy?' <span class="text-base text-navy">(hoy)</span>':''}</h3>
+        <div class="flex gap-2"><button onclick="copiarDia('${f}')" class="px-3 py-2 rounded-lg border-2 border-borde font-semibold text-base">📋 Copiar</button>
+        <button onclick="imprimirIntenciones('${f}')" class="px-3 py-2 rounded-lg border-2 border-borde font-semibold text-base">🖨 Imprimir</button></div>
+      </div>
+      ${secciones||'<p class="text-slate-500">Sin intenciones todavía.</p>'}
+      <div class="text-right text-base text-slate-500 mt-1">${delDia.length} intención(es)</div></div>`;
+  }).join('');
+}
+async function guardarIntencion(){
+  const nombres=$('iNombres').value.split('\n').map(x=>x.trim()).filter(Boolean);
+  if(!intTipo){aviso('Elige el tipo de intención','error');return;}
+  if(!nombres.length){aviso('Escribe por quién se ofrece','error');$('iNombres').focus();return;}
+  if(!intDias.size){aviso('Elige al menos un día','error');return;}
+  const solicitante=$('iSolicita').value.trim(), dias=[...intDias].sort();
+  const filas=nombres.flatMap(n=>{const g=crypto.randomUUID(); return dias.map(f=>({fecha:f,tipo:intTipo,nombre:n,solicitante,grupo:g}));});
+  const { error } = await sb.from('intenciones').insert(filas);
+  if(error){ aviso('No se pudo guardar. Revisa tu internet e intenta de nuevo.','error'); return; }
+  $('iNombres').value=''; $('iSolicita').value='';
+  aviso(`✔ Guardado: ${nombres.length} nombre(s) en ${dias.length} misa(s)`);
+  await cargarIntenciones();
+}
+async function marcarLeida(id,val){
+  const x=intLista.find(i=>i.id===id); if(x) x.leida=val; renderIntenciones();
+  const { error } = await sb.from('intenciones').update({leida:val}).eq('id',id);
+  if(error){ aviso('No se pudo guardar la marca','error'); cargarIntenciones(); }
+}
+function pedirBorrarInt(id){
+  const x=intLista.find(i=>i.id===id); if(!x) return;
+  const hermanos=x.grupo?intLista.filter(i=>i.grupo===x.grupo):[x];
+  abrirModal(`<h2 class="text-2xl font-bold text-terra-dark mb-3">¿Eliminar esta intención?</h2>
+    <p class="text-lg mb-1"><b>${esc(x.nombre)}</b></p><p class="mb-4">${x.tipo} · ${fechaLarga(x.fecha)}</p>
+    <div class="flex flex-col gap-3">
+      <button onclick="borrarInt(['${x.id}'])" class="py-3 rounded-xl bg-terra text-white font-bold">Eliminar solo de este día</button>
+      ${hermanos.length>1?`<button onclick="borrarInt(${JSON.stringify(hermanos.map(h=>h.id)).replace(/"/g,"'")})" class="py-3 rounded-xl border-2 border-terra text-terra-dark font-bold">Eliminar de los ${hermanos.length} días de esta semana</button>`:''}
+      <button onclick="cerrarModal()" class="${btnSec}">No, volver</button></div>`);
+}
+async function borrarInt(ids){
+  cerrarModal();
+  const { error } = await sb.from('intenciones').delete().in('id',ids);
+  if(error){ aviso('No se pudo eliminar','error'); return; }
+  aviso('Intención eliminada','info'); await cargarIntenciones();
+}
+function textoDia(f){
+  const delDia=intLista.filter(x=>x.fecha===f);
+  return `*Intenciones de la misa*\n${fechaLarga(f)}`+TIPOS_INT.map(t=>{const l=delDia.filter(x=>x.tipo===t); return l.length?`\n\n*${t.toUpperCase()}*\n`+l.map(x=>'• '+x.nombre).join('\n'):'';}).join('');
+}
+async function copiarDia(f){
+  try{ await navigator.clipboard.writeText(textoDia(f)); aviso('✔ Copiado: ya lo puedes pegar en WhatsApp'); }
+  catch(e){ abrirModal(`<h2 class="text-xl font-bold mb-2">Copia este texto</h2><textarea class="w-full p-3 border-2 border-borde rounded-xl" rows="12">${esc(textoDia(f))}</textarea><button onclick="cerrarModal()" class="w-full mt-3 ${btnPri}">Listo</button>`); }
+}
+function imprimirIntenciones(soloDia){
+  const dias=soloDia?[soloDia]:[0,1,2,3,4,5,6].map(i=>sumarDias(intLunes,i)).filter(f=>intLista.some(x=>x.fecha===f));
+  if(!dias.length){aviso('No hay intenciones para imprimir','error');return;}
+  $('reporte').innerHTML=dias.map((f,i)=>{
+    const delDia=intLista.filter(x=>x.fecha===f);
+    return `<div style="${i<dias.length-1?'page-break-after:always;':''}">
+      <div style="text-align:center;border-bottom:2px solid #1f3a5f;padding-bottom:8px;margin-bottom:14px">
+        <div style="font-size:20pt;font-weight:bold;color:#1f3a5f">Intenciones de la Misa</div>
+        <div style="font-size:14pt;margin-top:4px">${fechaLarga(f)}</div></div>
+      ${TIPOS_INT.map(t=>{const l=delDia.filter(x=>x.tipo===t); return l.length?`<div style="margin-bottom:16px;page-break-inside:avoid">
+        <div style="font-size:14pt;font-weight:bold;border-bottom:1px solid #999;margin-bottom:6px">${t.toUpperCase()}</div>
+        ${l.map(x=>`<div style="font-size:15pt;padding:3px 0">☐ ${esc(x.nombre)}</div>`).join('')}</div>`:'';}).join('')}
+    </div>`;
+  }).join('');
+  const t=document.title; document.title=`Intenciones ${dias[0]}${dias.length>1?' a '+dias[dias.length-1]:''}`;
+  setTimeout(()=>{ window.print(); document.title=t; },150);
+}
+
 // ================= Navegación =================
+let vistaActual='resumen';
 function ir(v){
+  vistaActual=v;
+  if(v==='intenciones') cargarIntenciones();
   document.querySelectorAll('.vista').forEach(s=>s.classList.add('hidden'));
   $('v-'+v).classList.remove('hidden');
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('activo',b.dataset.v===v));
@@ -508,7 +686,7 @@ function ir(v){
 }
 function renderTodo(){ llenarSelectores(); renderCabecera(); renderResumen(); renderEntradas(); renderHistorial(); }
 function renderCabecera(){
-  $('titulo').textContent='Control de Ofrendas — '+st.cfg.nombre;
+  $('titulo').textContent= permisos.finanzas ? 'Control de Ofrendas — '+st.cfg.nombre : 'Intenciones de Misa';
 }
 
 // ================= Resumen =================
@@ -744,8 +922,7 @@ $('modal').addEventListener('click',e=>{if(e.target.id==='modal')cerrarModal();}
   const { data } = await sb.auth.getSession();
   if(data && data.session){
     sesionActual = data.session;
-    mostrarApp();
-    await recargarDesdeNube(false);
+    await entrarApp();
   } else {
     mostrarLogin();
   }
